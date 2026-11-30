@@ -45,13 +45,9 @@ function isPdf(contentType: string, filename: string) {
   return filename.toLowerCase().endsWith(".pdf");
 }
 
-function fileUrl(fileId: number, download = false) {
+function fileUrl(fileId: number) {
   const token = localStorage.getItem("token");
-  const params = new URLSearchParams();
-  params.set("token", token || "");
-  if (download) {
-    params.set("download", "1");
-  }
+  const params = new URLSearchParams({ token: token || "" });
   return `/api/files/${fileId}?${params.toString()}`;
 }
 
@@ -66,6 +62,7 @@ export default function DocumentDetailPage() {
   const { message, modal } = App.useApp();
   const [doc, setDoc] = useState<Document | null>(null);
   const [loading, setLoading] = useState(true);
+  const [downloadingIds, setDownloadingIds] = useState<number[]>([]);
   const navState = (location.state as DetailNavState | null) ?? null;
   const fromBatchScan = navState?.source === "batch-scan";
 
@@ -112,6 +109,32 @@ export default function DocumentDetailPage() {
       return;
     }
     navigate("/documents", { replace: true });
+  };
+
+  const handleDownloadFile = async (fileId: number, filename: string) => {
+    setDownloadingIds((ids) => [...ids, fileId]);
+    try {
+      const { data, headers } = await api.get<Blob>(`/files/${fileId}`, {
+        params: { download: 1 },
+        responseType: "blob",
+      });
+      if (!headers["content-disposition"]?.startsWith("attachment")) {
+        throw new Error("Expected a file attachment");
+      }
+
+      const url = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      message.error(`Could not download "${filename}".`);
+    } finally {
+      setDownloadingIds((ids) => ids.filter((id) => id !== fileId));
+    }
   };
 
   const handleDeleteFile = async (fileId: number) => {
@@ -341,8 +364,9 @@ export default function DocumentDetailPage() {
                               type="text"
                               size="small"
                               icon={<DownloadOutlined />}
-                              href={fileUrl(file.id, true)}
-                              target="_blank"
+                              aria-label={`Download ${file.filename}`}
+                              loading={downloadingIds.includes(file.id)}
+                              onClick={() => handleDownloadFile(file.id, file.filename)}
                               style={{ fontSize: 12, padding: "0 4px" }}
                             />
                             <Popconfirm
@@ -396,8 +420,8 @@ export default function DocumentDetailPage() {
                             type="link"
                             size="small"
                             icon={<DownloadOutlined />}
-                            href={fileUrl(file.id, true)}
-                            target="_blank"
+                            loading={downloadingIds.includes(file.id)}
+                            onClick={() => handleDownloadFile(file.id, file.filename)}
                           >
                             Download
                           </Button>
@@ -445,8 +469,8 @@ export default function DocumentDetailPage() {
                           type="link"
                           size="small"
                           icon={<DownloadOutlined />}
-                          href={fileUrl(file.id, true)}
-                          target="_blank"
+                          loading={downloadingIds.includes(file.id)}
+                          onClick={() => handleDownloadFile(file.id, file.filename)}
                         >
                           Download
                         </Button>

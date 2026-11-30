@@ -11,7 +11,12 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api(?:\/|$)/],
         runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/files/"),
+            handler: "NetworkOnly",
+          },
           {
             urlPattern: /^https:\/\/.*\/api\//,
             handler: "NetworkFirst",
